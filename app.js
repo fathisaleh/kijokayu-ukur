@@ -1,7 +1,7 @@
-// Kijo Kayu Ukur Site — app ukur site (dapur, wardrobe, kabinet TV).
+// Kijo Measure — app ukur site (dapur, wardrobe, kabinet TV).
 // Semua data disimpan dalam phone (IndexedDB). Tiada server.
 {
-const VERSION='3.1';
+const VERSION='3.2';
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -380,7 +380,7 @@ const isIOS=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==
 function installCard(){if(standalone())return '';
  return `<div class="card install"><h2>Pasang app ke skrin phone</h2>${deferredInstall?`<p class="sub">Sekali tekan, app jadi ikon macam app biasa dan boleh guna tanpa line.</p><button class="btn pri wide" data-act="install">Pasang app</button>`:isIOS?`<ol><li>Buka link ini dalam <b>Safari</b>.</li><li>Tekan butang <b>Share</b> (petak dengan anak panah ke atas).</li><li>Pilih <b>Add to Home Screen</b>, kemudian <b>Add</b>.</li></ol>`:`<ol><li>Buka link ini dalam <b>Chrome</b>.</li><li>Tekan menu <b>⋮</b> di atas kanan.</li><li>Pilih <b>Install app</b> atau <b>Add to Home screen</b>.</li></ol>`}</div>`}
 function renderList(){cur=null;
- $('#top').innerHTML=`<div class="top"><div class="brand">${LOGO}<div>KIJOKAYU<small>Ukur site</small></div></div><button class="ib" data-act="menu-home" aria-label="Menu">${IC.more}</button></div>`;
+ $('#top').innerHTML=`<div class="top"><div class="brand">${LOGO}<div>KIJOKAYU<small>Kijo Measure</small></div></div><button class="ib" data-act="menu-home" aria-label="Menu">${IC.more}</button></div>`;
  $('#stephd').innerHTML='';$('#bottom').innerHTML='';
  const list=Object.values(jobs).filter(j=>!j.deleted).sort((a,b)=>b.updatedAt-a.updatedAt);
  const stats=list.map(j=>[j,status(j)]);const q=query.toLowerCase();
