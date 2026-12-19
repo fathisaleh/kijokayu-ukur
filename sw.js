@@ -1,7 +1,8 @@
 // Service worker: simpan app dalam phone supaya boleh dibuka tanpa line.
-// Tukar CACHE setiap kali index.html dikemas kini supaya phone dapat versi baru.
-const CACHE = 'kk-ukur-v2.0';
-const CORE = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
+// Fail app: cuba internet dulu (dapat versi terbaru), kalau tiada line / line lembap guna simpanan.
+// Tukar CACHE bila senarai fail berubah.
+const CACHE = 'kk-ukur-v3.0';
+const CORE = ['./', 'index.html', 'app.js', 'logo.png', 'logo-mark.png', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 const CDN = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
 
 self.addEventListener('install', e => {
@@ -17,21 +18,34 @@ self.addEventListener('activate', e => {
   self.clients.claim();
 });
 
+// Internet dulu, tapi jangan tunggu lebih 4 saat (line lemah di site).
+function networkFirst(req, key) {
+  return new Promise(resolve => {
+    let done = false;
+    const fallback = () => caches.match(key || req).then(hit => { if (!done && hit) { done = true; resolve(hit); } return hit; });
+    const timer = setTimeout(fallback, 4000);
+    fetch(req, { cache: 'no-cache' }).then(r => {
+      clearTimeout(timer);
+      if (r.ok) { const copy = r.clone(); caches.open(CACHE).then(c => c.put(key || req, copy)); }
+      if (!done) { done = true; resolve(r); }
+    }).catch(async () => {
+      clearTimeout(timer);
+      const hit = await fallback();
+      if (!done) { done = true; resolve(hit || Response.error()); }
+    });
+  });
+}
+
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
-  // Halaman: cuba internet dulu (dapat versi baru), kalau tiada line guna simpanan.
-  if (req.mode === 'navigate') {
-    e.respondWith(fetch(req).then(r => {
-      const copy = r.clone(); caches.open(CACHE).then(c => c.put('index.html', copy)); return r;
-    }).catch(() => caches.match('index.html')));
-    return;
+  const url = new URL(req.url);
+  if (req.mode === 'navigate') { e.respondWith(networkFirst(req, 'index.html')); return; }
+  if (url.origin === self.location.origin) { e.respondWith(networkFirst(req)); return; }
+  if (req.url.startsWith('https://cdnjs.cloudflare.com/')) {
+    e.respondWith(caches.match(req).then(hit => hit || fetch(req).then(r => {
+      if (r.ok) { const copy = r.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
+      return r;
+    })));
   }
-  // Fail lain: guna simpanan dulu, kemudian internet.
-  e.respondWith(caches.match(req).then(hit => hit || fetch(req).then(r => {
-    if (r.ok && (req.url.startsWith(self.location.origin) || req.url.startsWith('https://cdnjs.cloudflare.com/'))) {
-      const copy = r.clone(); caches.open(CACHE).then(c => c.put(req, copy));
-    }
-    return r;
-  })));
 });
