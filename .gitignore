@@ -1,0 +1,4 @@
+# Fail dalaman, jangan dimuat naik
+.claude/
+*.pdf
+node_modules/
