@@ -1,7 +1,7 @@
 // Kijo Kayu Ukur Site — app ukur site (dapur, wardrobe, kabinet TV).
 // Semua data disimpan dalam phone (IndexedDB). Tiada server.
 {
-const VERSION='3.0';
+const VERSION='3.1';
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -89,7 +89,9 @@ const FTV=[SILING,...SKIRT,
   {id:'tv_h',l:'Tinggi tengah TV dari lantai',r:[400,2200],opt:1,h:'Isi jika bracket atau point TV dah ada.'},
   {id:'tv_x',l:'Jarak tengah TV dari penjuru kiri',r:[0,12000],opt:1}]},
  BHG,TKG(0),PNG];
-const ALLF=[SILING,GAP,...[FW,FT,FI,FWR,FTV].flat().flatMap(x=>x.f||[x])];
+const RP={id:'r_p',l:'Panjang ruang',m:['Ukuran 1','Ukuran 2'],r:[1000,15000],tol:10,h:'Ukur lantai dari dinding ke dinding, bahagian yang panjang. Ukur di 2 tempat (dekat dinding & di tengah ruang).'};
+const RL={id:'r_l',l:'Lebar ruang',m:['Ukuran 1','Ukuran 2'],r:[1000,15000],tol:10,h:'Ukur lantai dari dinding ke dinding, bahagian yang pendek. Ukur di 2 tempat.'};
+const ALLF=[SILING,GAP,RP,RL,...[FW,FT,FI,FWR,FTV].flat().flatMap(x=>x.f||[x])];
 const FBY=Object.fromEntries(ALLF.map(f=>[f.id,f]));
 const PTD={air:['Air masuk (inlet)','#1e88e5','AM'],buang:['Paip buangan / drain','#795548','PB'],soket:['Soket 13A','#e53935','SK'],hob:['Point hob / oven','#f4511e','HB'],hood:['Point hood','#8e24aa','HD'],ekzos:['Lubang ekzos hood','#546e7a','EK'],suis:['Suis lampu','#c79100','SL'],gas:['Paip / tong gas','#00897b','GS'],db:['DB box / meter','#3949ab','DB'],lain:['Lain-lain (aircond, heater)','#6d6d6d','LL'],
  ac:['Aircond','#0097a7','AC'],lampu:['Point lampu / downlight','#f9a825','LP'],tv:['Point TV / Astro / antena','#5e35b1','TV'],lan:['Internet / LAN','#43a047','LN'],lain2:['Lain-lain','#6d6d6d','LL']};
@@ -121,6 +123,9 @@ const multi=(j,f)=>f.m.map((_,i)=>num(j.v[f.id+'_'+i]));
 const inR=(n,r)=>n!=null&&(!r||(n>=r[0]&&n<=r[1]));
 const good=(j,id)=>{const n=num(val(j,id)),f=FBY[id];return inR(n,f&&f.r)?n:null};
 const wallLen=(j,k)=>{const a=[0,1,2].map(i=>num(j.v['w_'+k+'_'+i])).filter(x=>inR(x,[300,12000]));return a.length?Math.min(...a):null};
+const minOk=(j,f)=>{const a=multi(j,f).filter(x=>inR(x,f.r));return a.length?Math.min(...a):null};
+const ruang=j=>{const p=minOk(j,RP),l=minOk(j,RL);return{p,l,luas:p&&l?p*l/1e6:null}};
+const luasTxt=j=>{const R=ruang(j);return R.luas?`${R.luas.toFixed(2)} m² (${(R.luas*10.7639).toFixed(0)} kaki persegi)`:'–'};
 const silingMin=j=>{const a=multi(j,SILING).filter(x=>inR(x,SILING.r));return a.length?Math.min(...a):null};
 const konkrit=j=>j.type==='dapur'&&j.ttType==='konkrit';
 function newJob(type,from){const id=uid();const v={tarikh:today(),designer:ls.get('kk-designer','')};if(from)['nama','tel','alamat','cb','designer'].forEach(k=>{if(from.v[k])v[k]=from.v[k]});
@@ -158,6 +163,12 @@ function issues(j){
  if(!walls(j).length)E('dnd','layout','Layout belum dipilih');
  walls(j).forEach(k=>{chkField(o,'dnd',j,{id:'w_'+k,l:'Panjang dinding '+k,m:WSUB,r:[300,12000],tol:5});if(!getArr(j,'wall:'+k).length)E('dnd','ph:wall:'+k,`Dinding ${k}: tiada gambar`)});
  if(j.layout==='S')chkField(o,'dnd',j,GAP);
+ chkField(o,'dnd',j,RP);chkField(o,'dnd',j,RL);
+ {const R=ruang(j),mx=R.p&&R.l?Math.max(R.p,R.l):null;
+  if(R.p&&R.l&&R.l>R.p+10)W('dnd','r_l',`Lebar ruang (${R.l}mm) lebih besar dari panjang (${R.p}mm). Mungkin tertukar? Panjang = bahagian yang panjang.`);
+  if(mx)walls(j).forEach(k=>{const L=wallLen(j,k);if(L!=null&&L>mx+20)W('dnd','w_'+k,`Dinding ${k} (${L}mm) lebih panjang dari ruang (${mx}mm). Salah satu ukuran mungkin silap.`)});
+  if(R.p&&R.l&&j.layout==='L'){const a=wallLen(j,'A'),b=wallLen(j,'B');if(a!=null&&b!=null&&(a>R.p+20||b>R.p+20||Math.min(a,b)>R.l+20))W('dnd','r_l',`Dinding A (${a}) dan B (${b}) tak muat dalam ruang ${R.p}×${R.l}mm. Semak semula.`)}
+  const g=good(j,'gap');if(mx&&g!=null&&j.layout==='S'&&g>mx+20)W('dnd','gap',`Jarak antara dinding (${g}mm) lebih besar dari ruang (${mx}mm).`)}
  if(j.type==='dapur'&&j.island)FI.forEach(f=>chkField(o,'dnd',j,f));
  if(j.type==='dapur'){chkGroups(o,'wall',j,FW);
   if(!j.ttType)E('tt','tttype','Pilih keadaan table top: dapur kosong atau konkrit sedia ada');
@@ -233,7 +244,7 @@ function iso3d(j){
  const label=(p3,t,col='#171a12',big)=>labels.push({p3,t,col,big});
  // lantai
  let maxX=0,maxY=0;ks.forEach(k=>{const w=W[k];[0,w.L].forEach(t=>{const p=at(w,t,0,0);maxX=Math.max(maxX,p[0]);maxY=Math.max(maxY,p[1])})});
- maxX=Math.max(maxX,1500);maxY=Math.max(maxY,j.layout==='I'?1800:1500);
+ {const R=ruang(j);if(R.p&&R.l){let X=R.p,Y=R.l;const la=W.A?W.A.L:0;if(la>X+20){X=R.l;Y=R.p}maxX=Math.max(maxX,X);maxY=Math.max(maxY,Y);label([maxX*0.62,maxY*0.62,0],`Ruang ${R.p}×${R.l} mm · ${R.luas.toFixed(2)} m²`,'#3d5a12',1)}else{skip.push('Saiz ruang belum sah, lantai dilukis anggaran');maxX=Math.max(maxX,1500);maxY=Math.max(maxY,j.layout==='I'?1800:1500)}}
  poly([[0,0,0],[maxX,0,0],[maxX,maxY,0],[0,maxY,0]],'#eef0e8','#c9ccc0');
  const vis=w=>w.n[0]+w.n[1]>0;
  const order=[...ks.filter(k=>vis(W[k])),...ks.filter(k=>!vis(W[k]))];
@@ -314,6 +325,7 @@ const B={
   ${walls(j).length?`<div class="plan" id="plan" style="margin-top:14px">${plan(j)}</div><p class="hint" style="margin-top:10px">Berdiri <b>menghadap</b> dinding. Semua jarak diukur dari <b>penjuru kiri</b> (titik ● pada pelan).</p>`:''}</div>
   ${walls(j).map(k=>`<div class="card"><div class="wallhd"><b>${k}</b><h2>Dinding ${k}</h2></div>${fieldH(j,{id:'w_'+k,l:'Panjang dinding',m:WSUB,h:WHINT})}${photosH(j,'wall:'+k,'Gambar dinding '+k,1,'Ambil dari depan, nampak penjuru kiri dan kanan.')}</div>`).join('')}
   ${j.layout==='S'?`<div class="card">${fieldH(j,GAP)}</div>`:''}
+  <div class="card"><h2>Keluasan ruang</h2><p class="sub">Saiz lantai ${j.type==='dapur'?'dapur':j.type==='tv'?'ruang tamu / bilik':'bilik'} keseluruhan, dari dinding ke dinding.</p>${fieldH(j,RP)}${fieldH(j,RL)}<div class="luas"><span>Luas ruang</span><b id="luas">${luasTxt(j)}</b></div></div>
   ${j.type==='dapur'&&walls(j).length?`<div class="card"><h2>Island</h2>${sw('data-act="island"',j.island,'Ada island')}${j.island?FI.map(f=>fieldH(j,f)).join(''):''}</div>`:''}`,
  wall:j=>groupsH(j,FW,'Wall'),
  ruang:j=>groupsH(j,groupsFor(j,'ruang'),'Ukuran ruang'),
@@ -349,6 +361,7 @@ function rows(j){const R=[];const fmt=f=>f.m?f.m.map((s,i)=>val(j,f.id+'_'+i)||'
  const lab=f=>f.l+(f.m?' ('+f.m.join(' / ')+')':'');
  const grp=list=>list.forEach(f=>{if(f.g){if(j.na[f.g])R.push([f.gl,f.na]);else f.f.filter(x=>ttOk(j,x)).forEach(x=>R.push([x.l,fmt(x)]))}else if(ttOk(j,f))R.push([lab(f),fmt(f)])});
  R.push(['PELANGGAN']);R.push(['Jenis kerja',T(j).nm]);pelF(j).forEach(f=>R.push([f.l,val(j,f.id)||'–']));
+ R.push(['KELUASAN RUANG (mm)']);R.push([lab(RP),fmt(RP)]);R.push([lab(RL),fmt(RL)]);R.push(['Luas ruang',luasTxt(j)]);
  R.push(['LAYOUT & DINDING (mm)']);R.push(['Layout',LNAME[j.layout]||'–']);walls(j).forEach(k=>R.push([`Dinding ${k} (atas / tengah / bawah)`,fmt({id:'w_'+k,m:WSUB})]));
  if(j.layout==='S')R.push([GAP.l,fmt(GAP)]);
  if(j.type==='dapur'&&j.island)FI.forEach(f=>R.push([f.l,fmt(f)]));
@@ -403,7 +416,7 @@ function updateChecks(){const j=J();if(!j)return;const st=status(j),iss=st.iss,S
  document.querySelectorAll('[data-m]').forEach(el=>{const f=el.dataset.m;el.innerHTML=iss.filter(x=>x.f===f&&x.s===step&&(seen.has(step)||!MISS.test(x.m))).map(x=>`<div class="${x.lvl}">${esc(x.m)}</div>`).join('')});
  document.querySelectorAll('.in input[data-f]').forEach(inp=>{const id=inp.dataset.f,base=id.replace(/_\d$/,'');const f=FBY[id]||FBY[base]||(base.startsWith('w_')?{l:'',r:[300,12000]}:null);const n=num(inp.value);
   inp.classList.toggle('wn',!!(f&&n!=null&&rangeMsg(f,n)));inp.classList.toggle('ok',!!(n!=null&&!(f&&rangeMsg(f,n))))});
- const pl=$('#plan');if(pl)pl.innerHTML=plan(j);const t=$('#jt');if(t)t.textContent=val(j,'nama')||T(j).nm+' baru';
+ const pl=$('#plan');if(pl)pl.innerHTML=plan(j);const lu=$('#luas');if(lu)lu.textContent=luasTxt(j);const t=$('#jt');if(t)t.textContent=val(j,'nama')||T(j).nm+' baru';
  const sb=$('#siapBtn');if(sb){sb.disabled=!!st.e||!st.acked||st.siap;sb.innerHTML=st.siap?IC.check+' Sudah siap':IC.check+' Tandakan siap'}}
 function go(s){seen.add(step);step=s;renderStep();scrollTo({top:0})}
 function open(id){cur=id;step='pel';seen=new Set();history.pushState({v:'job'},'');renderJob();scrollTo({top:0})}
